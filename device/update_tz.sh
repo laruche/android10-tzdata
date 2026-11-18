@@ -54,7 +54,8 @@ echo
 echo "Installed. Apps pick up the new rules after a reboot."
 read -rp "Reboot $DEVICE now? Make sure no alarm is about to ring. [y/N] " ok
 [ "$ok" = y ] || { echo "Reboot later with: adb -s $DEVICE reboot"; exit 0; }
-a reboot
+# the connection drops while rebooting, so adb may report an error here
+a reboot || true
 sleep 20
 for _ in $(seq 1 30); do
     adb disconnect "$DEVICE" >/dev/null 2>&1 </dev/null || true
