@@ -93,6 +93,18 @@ scripts/check_tzset.py out/tzset-<version> [jeu précédent]
   le réveil dans Google Home.
 - Cast règle `persist.sys.timezone` sur le fuseau de l'adresse du domicile
   (`Africa/Casablanca`). Gardez-le : avec les règles à jour, il devient correct.
+- **Wi-Fi oublié après une coupure de courant** (constaté et reproduit sur notre réveil rooté ; le mécanisme est celui d'Android 10, a priori sans lien avec le root) : à
+  chaque démarrage, Android 10 réécrit `/data/misc/wifi/WifiConfigStore.xml` et son
+  `.encrypted-checksum`. Débrancher le réveil peu après le démarrage peut laisser les deux
+  fichiers désynchronisés (f2fs ne garde pas toujours les écritures récentes). Au démarrage
+  suivant, logcat affiche `Data integrity problem with file: /data/misc/wifi/WifiConfigStore.xml`
+  et la liste des réseaux est vidée. Le réveil n'a pas de pile : il revient aussi à une date de
+  2021. Google Home peut alors refuser de le reconfigurer (« configuré par quelqu'un d'autre ») :
+  **pas besoin de réinitialisation d'usine**. Avec adb en USB, ouvrez l'écran Wi-Fi d'Android
+  (`adb shell am start -a android.settings.WIFI_SETTINGS`) et saisissez le mot de passe via
+  [scrcpy](https://github.com/Genymobile/scrcpy). Une coupure pendant l'écran orange du
+  bootloader, avant le démarrage d'Android, est sans effet. Pour l'éviter : ne pas débrancher le
+  réveil dans les minutes qui suivent l'apparition de l'horloge.
 
 ## Licences
 

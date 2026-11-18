@@ -81,6 +81,18 @@ scripts/check_tzset.py out/tzset-<version> [previous set]
   a factory reset was needed, then the clock was set up again in Google Home.
 - Cast sets `persist.sys.timezone` to the home address's zone (`Africa/Casablanca`):
   keep it, the updated rules make it correct.
+- **Wi-Fi forgotten after a power cut** (observed and reproduced on our rooted clock; the mechanism is stock Android 10, likely unrelated to root): on every
+  boot, Android 10 rewrites `/data/misc/wifi/WifiConfigStore.xml` and its `.encrypted-checksum`.
+  Unplugging the clock shortly after boot can leave the two files out of sync (f2fs does not
+  always keep recent writes). On the next boot, logcat shows
+  `Data integrity problem with file: /data/misc/wifi/WifiConfigStore.xml` and the saved networks
+  are wiped. The clock has no RTC battery, so it also falls back to a 2021 date. Google Home may
+  then refuse to set it up again ("set up by someone else"): **no factory reset needed**. With adb
+  over USB, open Android's Wi-Fi screen
+  (`adb shell am start -a android.settings.WIFI_SETTINGS`) and type the password through
+  [scrcpy](https://github.com/Genymobile/scrcpy). A power cut during the bootloader's orange
+  screen, before Android starts, has no effect. To avoid it: do not unplug the clock in the first
+  few minutes after the clock face appears.
 
 ## Licenses
 
