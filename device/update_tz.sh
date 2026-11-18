@@ -15,9 +15,10 @@ done
 DST=/data/misc/zoneinfo/current
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-a() { adb -s "$DEVICE" "$@"; }
+# adb shell reads stdin: keep it away from the prompts
+a() { adb -s "$DEVICE" "$@" </dev/null; }
 
-case $DEVICE in *:*) adb connect "$DEVICE" >/dev/null ;; esac
+case $DEVICE in *:*) adb connect "$DEVICE" >/dev/null </dev/null ;; esac
 [ "$(a shell id -u | tr -d '\r')" = 0 ] || { echo "adbd is not running as root on $DEVICE" >&2; exit 1; }
 CURRENT=$(a shell "cat $DST/distro_version 2>/dev/null" | tr -d '\r' | cut -d'|' -f2)
 echo "Device: ${CURRENT:-firmware data only}"
