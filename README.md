@@ -1,86 +1,100 @@
 # android10-tzdata
 
-Up-to-date IANA time zone rules for **rooted Android 10 devices** that no longer get updates,
-installed in `/data/misc/zoneinfo/current` — no change to `/system`, the APEX or dm-verity.
+*[English version](README.en.md)*
 
-Built for a Xiaomi Mi Smart Clock (X04G, stock firmware with Google Assistant/Cast) showing
-one hour too many after Morocco moved to permanent UTC+00 on 2026-09-20 (IANA 2026c),
-but the sets work on any Android 10 build (time zone data set format `003.001`, ICU 63).
+Les règles de fuseaux horaires IANA à jour pour les **appareils Android 10 rootés** qui ne
+reçoivent plus de mises à jour. Elles s'installent dans `/data/misc/zoneinfo/current`, sans
+modifier `/system`, l'APEX ni dm-verity.
 
-## How it works
+Le projet est né d'un réveil Xiaomi Mi Smart Clock (X04G, firmware d'origine avec Google
+Assistant/Cast) qui affichait une heure de trop après le passage du Maroc à UTC+00 permanent
+le 2026-09-20 (IANA 2026c). Les jeux fonctionnent sur n'importe quel Android 10
+(format de données de fuseaux `003.001`, ICU 63).
 
-Android 10's bionic and libcore look for time zone data in this order:
+## Fonctionnement
 
-1. `/data/misc/zoneinfo/current/` — the "time zone rules update" location
-2. `/apex/com.android.tzdata/etc/` (or `com.android.runtime`)
+Sous Android 10, bionic et libcore cherchent les données de fuseaux dans cet ordre :
+
+1. `/data/misc/zoneinfo/current/` : l'emplacement des mises à jour de règles de fuseaux
+2. `/apex/com.android.tzdata/etc/` (ou `com.android.runtime`)
 3. `/system/usr/share/zoneinfo/`
 
-At boot, `tzdatacheck` keeps `/data/misc/zoneinfo/current` only if its `distro_version`
-has the same format major version and newer rules than the system copy, so a set
-built from a recent IANA release is picked up, and removing the directory restores the
-firmware's rules.
+Au démarrage, `tzdatacheck` ne conserve `/data/misc/zoneinfo/current` que si son fichier
+`distro_version` a la même version majeure de format et des règles plus récentes que la copie
+système. Un jeu construit à partir d'une release IANA récente est donc pris en compte, et
+supprimer le dossier rétablit les règles du firmware.
 
-Each set contains:
+Chaque jeu contient :
 
-| File | Content |
+| Fichier | Contenu |
 |---|---|
-| `tzdata` | IANA rules compiled with `zic -b fat` from the matching tzcode, packed in bionic's format |
-| `icu/icu_tzdata.dat` | ICU time zone resources from [unicode-org/icu-data](https://github.com/unicode-org/icu-data), packaged for ICU 63 |
-| `tzlookup.xml` | AOSP 2019b country → zone mapping (unchanged apart from the version) |
-| `tz_version`, `distro_version` | `003.001\|<release>\|001` — **`distro_version` is required**, otherwise `tzdatacheck` deletes the directory at boot |
+| `tzdata` | règles IANA compilées avec `zic -b fat` (tzcode de la même release), au format de bionic |
+| `icu/icu_tzdata.dat` | ressources de fuseaux ICU de [unicode-org/icu-data](https://github.com/unicode-org/icu-data), empaquetées pour ICU 63 |
+| `tzlookup.xml` | correspondance pays → fuseau d'AOSP 2019b (seule la version change) |
+| `tz_version`, `distro_version` | `003.001\|<release>\|001`. **`distro_version` est obligatoire**, sinon `tzdatacheck` supprime le dossier au démarrage |
 
-The builder was validated by rebuilding IANA 2019b and comparing it with a device's APEX:
-same 592 zones, same `zone.tab`, identical UTC offsets for every zone from 1900 to 2037.
+Le générateur a été validé en reconstruisant IANA 2019b et en le comparant à l'APEX d'un
+appareil : mêmes 592 fuseaux, même `zone.tab`, et décalages UTC identiques pour chaque
+fuseau de 1900 à 2037.
 
 ## Releases
 
-A [daily workflow](.github/workflows/build.yml) checks for a new IANA release, verifies
-the tzdata/tzcode GPG signatures (key `7E3792A9D8ACF7D633BC1588ED97E90E62AA7E34`,
-in [`base/`](base/)), waits for the matching ICU files, builds and validates the set, and
-publishes it as a release. The release notes list the watched zones' upcoming changes
-and every zone whose future offsets differ from the previous release.
+Une [GitHub Action quotidienne](.github/workflows/build.yml) :
+- vérifie s'il existe une nouvelle release IANA ;
+- contrôle les signatures GPG de tzdata et tzcode (clé `7E3792A9D8ACF7D633BC1588ED97E90E62AA7E34`,
+  incluse dans [`base/`](base/)) ;
+- attend que les fichiers ICU correspondants soient publiés ;
+- construit et valide le jeu, puis le publie en release.
 
-Watch the repository (Custom → Releases) to be notified.
+Les notes de release indiquent les prochains changements des fuseaux surveillés, ainsi que
+tous les fuseaux dont les décalages futurs diffèrent de la release précédente.
 
-## Installing
+Pour être prévenu, suivez le dépôt (*Watch* → *Custom* → *Releases*).
 
-Requirements: Android 10, adbd running as root (e.g. a Magisk-patched boot), `adb`, `curl`,
-`jq` on the host.
+## Installation
+
+Prérequis : Android 10 avec adbd en root (par exemple via un boot patché avec Magisk), et
+`adb`, `curl` et `jq` sur la machine hôte.
 
 ```sh
-device/update_tz.sh -d <device ip>:5555      # or a USB serial
+device/update_tz.sh -d <ip de l'appareil>:5555      # ou un numéro de série USB
 ```
 
-The script downloads the latest release, checks its SHA-256 sums, stages and verifies the
-files on the device, swaps them in, and asks before rebooting (running apps keep the old
-rules until then).
+Le script :
+- télécharge la dernière release et vérifie ses sommes SHA-256 ;
+- prépare les fichiers sur l'appareil et les vérifie sur place ;
+- les met en place d'un seul coup ;
+- demande avant de redémarrer (les applications en cours gardent les anciennes règles
+  jusque-là).
 
-Check after reboot: `dmesg | grep tzdatacheck` ends with `exited with status 0`, and
-`adb shell date` shows the right offset.
+Après le redémarrage, vérifiez que `dmesg | grep tzdatacheck` se termine par
+`exited with status 0`, et que `adb shell date` affiche le bon décalage.
 
-Rollback: `adb shell rm -rf /data/misc/zoneinfo/current && adb reboot`.
-A factory reset also removes the update.
+Retour arrière : `adb shell rm -rf /data/misc/zoneinfo/current && adb reboot`.
+Une réinitialisation d'usine supprime aussi la mise à jour.
 
-## Building locally
+## Construction en local
 
 ```sh
 sudo apt install icu-devtools build-essential curl gpg
 scripts/fetch_sources.sh [2026f]
 ZIC=$PWD/work/tzcode/zic scripts/build_tzset.py work/iana work/icu out/tzset-<version>
-scripts/check_tzset.py out/tzset-<version> [previous set]
+scripts/check_tzset.py out/tzset-<version> [jeu précédent]
 ```
 
-## Xiaomi Mi Smart Clock (X04G) notes
+## Notes pour le Xiaomi Mi Smart Clock (X04G)
 
-- Root on stock firmware: [Informatic/xiaomi-x04g-research](https://github.com/Informatic/xiaomi-x04g-research)
-  (bootloader unlock with mtkclient + Magisk-patched boot). Back up the whole flash first
-  ([octathorp/x04g_tools](https://github.com/octathorp/x04g_tools)).
-- Unlocking `seccfg` made the encrypted userdata unreadable ("Can't load Android system"):
-  a factory reset was needed, then the clock was set up again in Google Home.
-- Cast sets `persist.sys.timezone` to the home address's zone (`Africa/Casablanca`):
-  keep it, the updated rules make it correct.
+- Root sur le firmware d'origine : voir
+  [Informatic/xiaomi-x04g-research](https://github.com/Informatic/xiaomi-x04g-research)
+  (déverrouillage du bootloader avec mtkclient et boot patché avec Magisk). Sauvegardez d'abord
+  toute la flash ([octathorp/x04g_tools](https://github.com/octathorp/x04g_tools)).
+- Le déverrouillage de `seccfg` a rendu la partition userdata chiffrée illisible
+  (« Can't load Android system ») : il a fallu une réinitialisation d'usine, puis reconfigurer
+  le réveil dans Google Home.
+- Cast règle `persist.sys.timezone` sur le fuseau de l'adresse du domicile
+  (`Africa/Casablanca`). Gardez-le : avec les règles à jour, il devient correct.
 
-## Licenses
+## Licences
 
-Scripts: Apache-2.0. IANA tz data: public domain. ICU data: Unicode License v3.
-`base/tzlookup-2019b.xml`: generated by AOSP, Apache-2.0.
+Scripts : Apache-2.0. Données tz IANA : domaine public. Données ICU : Unicode License v3.
+`base/tzlookup-2019b.xml` : généré par AOSP, Apache-2.0.
