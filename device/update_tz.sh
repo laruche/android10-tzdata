@@ -57,8 +57,8 @@ read -rp "Reboot $DEVICE now? Make sure no alarm is about to ring. [y/N] " ok
 a reboot
 sleep 20
 for _ in $(seq 1 30); do
-    adb disconnect "$DEVICE" >/dev/null 2>&1 || true
-    adb connect "$DEVICE" >/dev/null 2>&1 || true
+    adb disconnect "$DEVICE" >/dev/null 2>&1 </dev/null || true
+    adb connect "$DEVICE" >/dev/null 2>&1 </dev/null || true
     [ "$(a shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
     sleep 5
 done
