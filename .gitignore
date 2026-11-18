@@ -1,0 +1,5 @@
+work/
+out/
+prev/
+*.tar.gz
+__pycache__/

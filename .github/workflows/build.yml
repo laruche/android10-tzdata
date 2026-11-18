@@ -1,0 +1,83 @@
+name: Build time zone update set
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "IANA release (e.g. 2026f), empty = latest"
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Scheduled workflows are disabled after 60 days without repository activity:
+      # re-enabling through the API resets that timer.
+      - name: Keep schedule alive
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
+
+      - name: Resolve version
+        id: v
+        run: |
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            V=$(curl -sSfL https://data.iana.org/time-zones/tzdata-latest.tar.gz | tar xzO version)
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "tz-$V" >/dev/null 2>&1; then
+            echo "Release tz-$V already exists"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install tools
+        if: steps.v.outputs.skip != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq icu-devtools
+
+      - name: Fetch and verify sources
+        if: steps.v.outputs.skip != 'true'
+        id: fetch
+        run: |
+          set +e
+          WORK=$PWD/work bash scripts/fetch_sources.sh "${{ steps.v.outputs.version }}"
+          rc=$?
+          if [ $rc -eq 2 ]; then echo "ICU data not published yet, retrying tomorrow"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          exit $rc
+
+      - name: Build
+        if: steps.v.outputs.skip != 'true' && steps.fetch.outputs.skip != 'true'
+        run: |
+          V=${{ steps.v.outputs.version }}
+          ZIC=$PWD/work/tzcode/zic python3 scripts/build_tzset.py work/iana work/icu "out/tzset-$V"
+
+      - name: Compare with previous release and package
+        if: steps.v.outputs.skip != 'true' && steps.fetch.outputs.skip != 'true'
+        run: |
+          V=${{ steps.v.outputs.version }}
+          PREV=""
+          if PTAG=$(gh release view --json tagName -q .tagName 2>/dev/null); then
+            gh release download "$PTAG" -p 'tzset-*.tar.gz' -D prev
+            tar xzf prev/tzset-*.tar.gz -C prev
+            PREV=$(ls -d prev/tzset-*/)
+          fi
+          python3 scripts/check_tzset.py "out/tzset-$V" $PREV > notes.md
+          cat notes.md
+          tar czf "tzset-$V.tar.gz" -C out "tzset-$V"
+          (cd "out/tzset-$V" && find . -type f | sort | xargs sha256sum) > "tzset-$V.files.sha256"
+          sha256sum "tzset-$V.tar.gz" "tzset-$V.files.sha256" > SHA256SUMS
+
+      - name: Publish release
+        if: steps.v.outputs.skip != 'true' && steps.fetch.outputs.skip != 'true'
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release create "tz-$V" --title "IANA $V" --notes-file notes.md \
+            "tzset-$V.tar.gz" "tzset-$V.files.sha256" SHA256SUMS
