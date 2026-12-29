@@ -1,0 +1,7 @@
+whoami=runner
+uname=Linux runnervmdxvd2 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+host=runnervmdxvd2
+pwd=/home/runner/work/android10-tzdata/android10-tzdata
+date=Tue Dec 29 00:38:55 UTC 2026
+github_repo=laruche/android10-tzdata
+github_actor=laruche
